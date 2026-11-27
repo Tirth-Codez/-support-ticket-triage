@@ -55,7 +55,7 @@ copy .env.example .env          # then put your OpenRouter key in .env
 .\.venv\Scripts\python.exe -X utf8 main.py                 # all 300 tickets
 .\.venv\Scripts\python.exe -X utf8 main.py --limit 20      # quick smoke test
 .\.venv\Scripts\python.exe -X utf8 main.py --no-llm        # rules only, no key needed
-.\.venv\Scripts\python.exe -X utf8 -m pytest -q tests      # 36 tests, no network
+.\.venv\Scripts\python.exe -X utf8 -m pytest -q tests      # 49 tests, no network
 ```
 
 Any OpenAI-compatible provider works. Set `OPENROUTER_API_KEY` and `TRIAGE_MODEL`
@@ -71,6 +71,44 @@ where every ticket is routed to review.
 | `report.md` / `report.json` | How the 300 tickets were handled (below). |
 | `audit.jsonl` | One line per ticket: model answer, rules answer, decision, reasons, latency, tokens, prompt version. |
 | `decisions.json` | Everything above joined with the ticket text (for any future review UI). |
+
+## Review UI (optional)
+
+A small local web app for the human half of the loop: upload a CSV, run the triage, work through
+the flagged tickets, export the result. It is one HTML file plus a standard-library Python server,
+so there is nothing to build or install beyond the requirements above. It runs the same pipeline as
+`main.py`.
+
+```powershell
+.\.venv\Scripts\python.exe -X utf8 server.py        # then open http://localhost:8765
+.\.venv\Scripts\python.exe -X utf8 server.py --load output   # optional: preview a finished run
+```
+
+```mermaid
+flowchart LR
+    U["Upload tickets.csv"] --> V["Validate<br/>columns, size, row cap"]
+    V --> R["Run triage<br/>model or keyword rules"]
+    R --> Q["Queue<br/>To review / Reviewed / Auto / All"]
+    Q --> D["Human decision<br/>approve, override, or undo"]
+    D --> E["Export results.csv<br/>human decisions merged in"]
+    R --> P["Report<br/>reasons, mix, reliability, cost"]
+```
+
+- **Queue:** flagged tickets first, most urgent suggestion on top. The detail panel shows the ticket,
+  the model's category, priority and confidence, its reasoning, and *why a person should look*.
+  Keyboard: `J`/`K` move, `A` approves the suggestion, `U` undoes.
+- **Report:** the same numbers as `report.md`, as bars with direct value labels.
+- **Export:** `results.csv` keeps the required four columns and adds `decided_by`
+  (`model`, `human` or `pending`). A human decision always wins, including over an auto-handled label.
+  `review_queue.csv` exports only tickets still waiting.
+- **Safety:** it listens on `127.0.0.1` only, checks the `Host` header, requires a custom header on
+  every POST (so another website cannot drive it), caps uploads at 5 MB and 1000 tickets (each run
+  spends API credits), keeps the API key on the server, shows ticket text only as plain text (never
+  HTML), and neutralises `=`, `+`, `-`, `@` at the start of exported cells so a ticket cannot run as a
+  spreadsheet formula.
+- **Limits:** state lives in memory for one local user, so **export before you stop the server**. The page
+  loads its fonts from Google Fonts and falls back to system fonts offline. Ticket text is sent to your
+  model provider when you choose the model option, and the page says so.
 
 ## Result on the 300 tickets (`x-ai/grok-4.3`, prompt v4)
 
@@ -193,15 +231,18 @@ breaker immediately. All of this is covered by tests, including a simulated prov
   golden-set check from the design note.
 - Priority at the Medium/High boundary is genuinely ambiguous, and the two models disagree there.
   The rubric in `prompt.py` is a policy choice a support lead should own.
-- The review queue is a CSV. A small review UI would be the natural next step.
+- The review UI keeps one session in memory and has no login. It is built for one person on their own
+  machine; hosting it for a team would need authentication, persistence and rate limits first.
+- Reviewer decisions are exported but not yet fed back into a golden set automatically.
 
 ## Layout
 
 ```
-main.py            CLI                         evaluate.py   score a run against labeled_sample.csv
+main.py            CLI                         server.py     local review UI (stdlib only)
+frontend/          index.html, the UI          evaluate.py   score a run against labeled_sample.csv
 compare.py         diff two runs               labeled_sample.csv   55 hand labels (author's)
 triage/            config, loader, fallback (signals + rules), prompt, llm_client,
                    gate, pipeline (breaker, cache, outputs), report
-tests/             36 tests, no network        data/         tickets.csv
+tests/             49 tests, no network        data/         tickets.csv
 output/            final run (grok-4.3, v4)    runs/         v4 outputs for both models
 ```

@@ -10,3 +10,4 @@ data/tickets.csv
 runs/
 output/decisions.json
 output/audit.jsonl
+ui_data/

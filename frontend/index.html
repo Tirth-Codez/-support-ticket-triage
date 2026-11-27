@@ -1,0 +1,563 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticket Triage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,550;12..96,650&family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+/* Tokens: warm carbon, bone-white type, one signal-flare accent. Severity is the only thing allowed to be loud. */
+:root {
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", monospace;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --ink-0: #07080a; --ink-1: #0b0c0e; --ink-2: #121417; --ink-3: #1a1d21; --ink-4: #24282d;
+  --line: rgb(236 230 217 / .09); --line-strong: rgb(236 230 217 / .17);
+  --bone: #ece6d9; --bone-dim: #a29d91; --bone-faint: #77746b;
+  --flare: #ff4a1c; --ember: #ff8a3d; --sodium: #f6c453; --sage: #9cc5a1; --ice: #8ec5ff;
+  --r-panel: 20px; --r-chip: 10px;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--ink-1); color: var(--bone); font-family: var(--font-display); -webkit-font-smoothing: antialiased; font-size: 15px; line-height: 1.45; }
+button, select, input { font: inherit; color: inherit; }
+::selection { background: rgb(255 74 28 / .35); }
+:focus-visible { outline: 2px solid var(--flare); outline-offset: 2px; border-radius: 6px; }
+.eyebrow { font: 500 10.5px/1 var(--font-mono); letter-spacing: .16em; text-transform: uppercase; color: var(--bone-faint); }
+.mono { font-family: var(--font-mono); }
+.tab-num { font-variant-numeric: tabular-nums; }
+.scroll { scrollbar-width: thin; scrollbar-color: var(--ink-4) transparent; overflow: auto; }
+
+.app { height: 100%; display: flex; flex-direction: column; gap: 14px; padding: 16px; max-width: 1680px; margin: 0 auto; }
+.panel { background: linear-gradient(180deg, var(--ink-3), var(--ink-2)); border: 1px solid var(--line); border-radius: var(--r-panel); box-shadow: 0 1px 0 rgb(236 230 217 / .04) inset; }
+
+/* buttons */
+.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 15px; border-radius: 999px; font-size: 13px; font-weight: 550; letter-spacing: .01em; border: 1px solid var(--line-strong); background: rgb(236 230 217 / .03); cursor: pointer; transition: background .15s var(--ease), border-color .15s var(--ease), transform .1s var(--ease); white-space: nowrap; }
+.btn:hover { background: rgb(236 230 217 / .08); border-color: rgb(236 230 217 / .3); }
+.btn:active { transform: scale(.97); }
+.btn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+.btn.flare { background: var(--flare); border-color: var(--flare); color: #140803; }
+.btn.flare:hover { background: #ff6238; border-color: #ff6238; }
+.btn.ghost { border-color: transparent; background: transparent; color: var(--bone-dim); }
+.btn.sm { min-height: 30px; padding: 0 12px; font-size: 12px; }
+
+/* top bar */
+.bar { display: flex; align-items: center; gap: 22px; padding: 14px 20px; flex-wrap: wrap; }
+.brand { display: flex; flex-direction: column; gap: 5px; }
+.brand b { font: italic 400 26px/1 var(--font-serif); letter-spacing: .005em; }
+.nav { display: flex; gap: 4px; background: var(--ink-1); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.nav button { border: 0; background: transparent; padding: 6px 16px; border-radius: 999px; font-size: 13px; font-weight: 550; color: var(--bone-dim); cursor: pointer; }
+.nav button[aria-current="page"] { background: var(--ink-4); color: var(--bone); }
+.nav button:disabled { opacity: .35; cursor: not-allowed; }
+.stats { display: flex; gap: 26px; margin-left: auto; align-items: center; flex-wrap: wrap; }
+.stat { display: flex; flex-direction: column; gap: 4px; }
+.stat b { font-size: 22px; font-weight: 600; letter-spacing: -.01em; line-height: 1; }
+.stat.hot b { color: var(--flare); }
+.actions { display: flex; gap: 8px; }
+.menu { position: relative; }
+.menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 220px; padding: 6px; background: var(--ink-3); border: 1px solid var(--line-strong); border-radius: 14px; box-shadow: 0 24px 60px -20px #000; }
+.menu-list button { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 9px 12px; border-radius: 9px; font-size: 13px; cursor: pointer; }
+.menu-list button:hover { background: var(--ink-4); }
+.menu-list small { display: block; color: var(--bone-faint); font-size: 11.5px; }
+
+main { flex: 1; min-height: 0; display: flex; }
+.view { flex: 1; min-width: 0; min-height: 0; }
+
+/* start view */
+.start { display: grid; place-items: center; overflow: auto; }
+.start-card { width: min(760px, 100%); padding: 34px; display: flex; flex-direction: column; gap: 22px; }
+.start-card h1 { margin: 0; font: italic 400 44px/1.05 var(--font-serif); }
+.start-card p { margin: 0; color: var(--bone-dim); max-width: 60ch; }
+.drop { border: 1.5px dashed var(--line-strong); border-radius: 18px; padding: 40px 20px; text-align: center; background: var(--ink-1); cursor: pointer; transition: border-color .15s, background .15s; }
+.drop:hover, .drop.over { border-color: var(--flare); background: rgb(255 74 28 / .05); }
+.drop b { display: block; font-size: 18px; margin-bottom: 6px; }
+.drop span { color: var(--bone-dim); font-size: 13px; }
+.summary { border: 1px solid var(--line); background: var(--ink-1); border-radius: 16px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.summary .big { font-size: 20px; font-weight: 600; }
+.sample { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 3px; font: 12px/1.4 var(--font-mono); color: var(--bone-dim); }
+.opts { display: grid; gap: 8px; }
+.opt { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; cursor: pointer; background: var(--ink-1); }
+.opt:has(input:checked) { border-color: var(--line-strong); background: var(--ink-3); }
+.opt input { margin-top: 4px; accent-color: var(--flare); }
+.opt b { display: block; font-weight: 600; }
+.opt small { color: var(--bone-dim); }
+.opt.off { opacity: .45; cursor: not-allowed; }
+.notice { padding: 11px 14px; border-radius: 12px; font-size: 13.5px; border: 1px solid var(--line); background: var(--ink-1); color: var(--bone-dim); }
+.notice.error { border-color: rgb(255 74 28 / .5); color: #ffb3a1; background: rgb(255 74 28 / .07); }
+.notice.warn { border-color: rgb(246 196 83 / .4); color: #f0d68b; }
+.progress { height: 8px; border-radius: 99px; background: var(--ink-4); overflow: hidden; }
+.progress > i { display: block; height: 100%; background: var(--flare); border-radius: 99px; transition: width .3s var(--ease); }
+
+/* queue view */
+.queue { display: grid; grid-template-columns: minmax(340px, 420px) minmax(0, 1fr); gap: 14px; }
+.rail { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.rail-head { padding: 14px 14px 10px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--line); }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.tabs button { border: 1px solid transparent; background: transparent; color: var(--bone-dim); padding: 6px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 550; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; }
+.tabs button .n { font: 500 11px var(--font-mono); color: var(--bone-faint); }
+.tabs button[aria-pressed="true"] { background: var(--ink-4); color: var(--bone); border-color: var(--line); }
+.search { width: 100%; background: var(--ink-1); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; font-size: 13.5px; }
+.search::placeholder { color: var(--bone-faint); }
+.list { list-style: none; margin: 0; padding: 8px; flex: 1; min-height: 0; }
+.card { display: flex; gap: 12px; width: 100%; text-align: left; padding: 11px 12px; border-radius: 14px; border: 1px solid transparent; background: transparent; cursor: pointer; }
+.card:hover { background: rgb(26 29 33 / .7); border-color: var(--line); }
+.card[aria-current="true"] { background: var(--ink-3); border-color: var(--line-strong); }
+.card .mid { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.card .top { display: flex; gap: 6px; font: 500 10.5px/1.2 var(--font-mono); letter-spacing: .08em; color: var(--bone-faint); text-transform: uppercase; }
+.card .subj { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -.005em; }
+.card .why { font-size: 12px; color: var(--bone-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.done { opacity: .6; }
+.empty-list { padding: 30px 20px; text-align: center; color: var(--bone-dim); font-size: 14px; }
+.hint { padding: 9px 14px; border-top: 1px solid var(--line); color: var(--bone-faint); font: 11px var(--font-mono); }
+kbd { font: 500 10.5px var(--font-mono); border: 1px solid var(--line-strong); border-radius: 5px; padding: 1px 5px; background: var(--ink-1); color: var(--bone-dim); }
+
+/* priority meter + pill */
+.meter { display: inline-flex; flex-direction: column-reverse; gap: 2px; width: 6px; height: 32px; flex: none; margin-top: 2px; }
+.meter i { flex: 1; border-radius: 2px; background: var(--ink-4); }
+.meter i.on { background: var(--c); }
+.pill { display: inline-flex; align-items: center; gap: 6px; font: 500 11px/1 var(--font-mono); letter-spacing: .04em; padding: 5px 9px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--c, var(--bone-faint)) 50%, transparent); color: var(--c, var(--bone-dim)); background: color-mix(in srgb, var(--c, var(--bone-faint)) 10%, transparent); white-space: nowrap; }
+.pill i { width: 6px; height: 6px; border-radius: 99px; background: var(--c, var(--bone-faint)); }
+.pill.plain { --c: var(--bone-dim); }
+.pill.you { --c: var(--ice); }
+.P-Urgent { --c: var(--flare); } .P-High { --c: var(--ember); } .P-Medium { --c: var(--sodium); } .P-Low { --c: var(--sage); }
+
+/* dossier */
+.dossier { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.d-scroll { padding: 24px 28px; display: flex; flex-direction: column; gap: 22px; flex: 1; min-height: 0; }
+.d-head { display: flex; flex-direction: column; gap: 9px; }
+.d-head h2 { margin: 0; font: italic 400 34px/1.08 var(--font-serif); overflow-wrap: anywhere; }
+.d-meta { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; color: var(--bone-dim); font-size: 13px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.body-box { background: var(--ink-1); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+.body-box pre { margin: 0; white-space: pre-wrap; word-break: break-word; font: 13px/1.6 var(--font-mono); color: #d8d2c4; max-height: 340px; overflow: auto; }
+.body-box .more { margin-top: 10px; }
+.sugg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cell { background: var(--ink-1); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cell b { font-size: 19px; font-weight: 600; }
+.conf { height: 6px; border-radius: 99px; background: var(--ink-4); overflow: hidden; }
+.conf i { display: block; height: 100%; background: var(--ice); border-radius: 99px; }
+.reason { color: var(--bone-dim); font-size: 14px; }
+.flags { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.flags li { display: flex; gap: 10px; align-items: baseline; font-size: 14px; }
+.flags li::before { content: ""; width: 7px; height: 7px; border-radius: 99px; background: var(--sodium); flex: none; transform: translateY(-1px); }
+.rules-note { font-size: 12.5px; color: var(--bone-faint); }
+.decide { border-top: 1px solid var(--line); padding: 16px 28px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; background: var(--ink-2); }
+.decide .sel { display: flex; gap: 8px; align-items: center; }
+.decide select { background: var(--ink-1); border: 1px solid var(--line-strong); border-radius: 10px; padding: 7px 10px; font-size: 13px; }
+.decide .sp { flex: 1; }
+.decided { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+.placeholder { flex: 1; display: grid; place-items: center; color: var(--bone-faint); text-align: center; padding: 30px; }
+
+/* report */
+.report { overflow: auto; }
+.rep { display: grid; gap: 14px; grid-template-columns: repeat(12, minmax(0, 1fr)); padding-bottom: 8px; }
+.tile { grid-column: span 3; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px; }
+.tile b { font-size: 38px; font-weight: 600; letter-spacing: -.02em; line-height: 1; }
+.tile small { color: var(--bone-dim); font-size: 13px; }
+.card-sec { grid-column: span 6; padding: 20px 22px; display: flex; flex-direction: column; gap: 14px; }
+.card-sec.wide { grid-column: span 12; }
+.card-sec h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.card-sec .sub { color: var(--bone-faint); font-size: 12.5px; margin-top: -8px; }
+.bars { display: flex; flex-direction: column; gap: 9px; }
+.brow { display: grid; grid-template-columns: minmax(120px, 36%) 1fr 74px; gap: 12px; align-items: center; font-size: 13px; }
+.brow .lab { color: var(--bone-dim); overflow-wrap: anywhere; line-height: 1.3; }
+.track { height: 10px; background: var(--ink-4); border-radius: 4px; position: relative; }
+.track i { position: absolute; inset: 0 auto 0 0; background: var(--c, var(--ice)); border-radius: 0 4px 4px 0; min-width: 2px; border-right: 2px solid var(--ink-2); }
+.brow .val { text-align: right; font: 500 12px var(--font-mono); color: var(--bone); }
+.brow .val em { font-style: normal; color: var(--bone-faint); }
+.kv { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin: 0; font-size: 13.5px; }
+.kv dt { color: var(--bone-dim); }
+.kv dd { margin: 0; font: 500 12.5px var(--font-mono); text-align: right; }
+.cfg { color: var(--bone-faint); font: 12px var(--font-mono); grid-column: span 12; }
+
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 50; padding: 11px 18px; border-radius: 999px; background: var(--ink-4); border: 1px solid var(--line-strong); font-size: 13.5px; box-shadow: 0 20px 50px -15px #000; }
+.toast.error { border-color: rgb(255 74 28 / .6); color: #ffb3a1; }
+
+@media (max-width: 1180px) { .tile { grid-column: span 6; } .card-sec { grid-column: span 12; } }
+@media (max-width: 920px) {
+  body { overflow: auto; }
+  .app { height: auto; min-height: 100%; }
+  .queue { grid-template-columns: minmax(0, 1fr); }
+  .rail { max-height: 62vh; }
+  .dossier { overflow: visible; }
+  .brand b { font-size: 24px; }
+  .stats { margin-left: 0; width: 100%; }
+  .sugg { grid-template-columns: 1fr; }
+  .d-scroll { padding: 18px; } .decide { padding: 14px 18px; }
+  .start-card { padding: 22px; } .start-card h1 { font-size: 34px; }
+}
+@media (max-width: 520px) { .tile { grid-column: span 12; } .brow { grid-template-columns: 1fr 1fr 64px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app" id="app"></div>
+<script>
+"use strict";
+/* All ticket text is untrusted customer content: it is only ever inserted with textContent / text nodes, never innerHTML. */
+const PRI = ["Low", "Medium", "High", "Urgent"];
+const CATS = ["Billing", "Technical", "Account", "Shipping", "Other"];
+const S = { st: null, tickets: [], tab: "review", q: "", sel: null, view: "start", expanded: false, poll: null, uploading: false, pendingUse: null, err: "" };
+
+/* ---------- tiny DOM helper ---------- */
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2).toLowerCase(), v);
+    else el.setAttribute(k, v === true ? "" : String(v));
+  }
+  for (const kid of kids.flat(Infinity)) { if (kid == null || kid === false) continue; el.append(kid); }
+  return el;
+}
+const $app = document.getElementById("app");
+
+/* ---------- api ---------- */
+async function api(path, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (opts.method === "POST") headers["X-Triage"] = "1";
+  const r = await fetch(path, { ...opts, headers });
+  const ct = r.headers.get("Content-Type") || "";
+  const data = ct.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) throw new Error((data && data.error) || `Request failed (${r.status})`);
+  return data;
+}
+const post = (path, obj) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(obj) });
+
+let toastTimer;
+function toast(msg, error) {
+  document.querySelectorAll(".toast").forEach(t => t.remove());
+  const t = h("div", { class: "toast" + (error ? " error" : ""), role: "status" }, msg);
+  document.body.append(t);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 3200);
+}
+
+/* ---------- derived data ---------- */
+const rank = p => PRI.indexOf(p);
+const isDecided = t => !!t.human;
+const finalPri = t => t.human ? t.human.priority : (t.needs_review ? t.suggested_priority : t.priority);
+const finalCat = t => t.human ? t.human.category : (t.needs_review ? t.suggested_category : t.category);
+function bucket(t) { return t.human ? "reviewed" : (t.needs_review ? "review" : "auto"); }
+function counts() {
+  const c = { review: 0, reviewed: 0, auto: 0, all: S.tickets.length, urgentPending: 0 };
+  for (const t of S.tickets) {
+    c[bucket(t)]++;
+    if (bucket(t) === "review" && t.suggested_priority === "Urgent") c.urgentPending++;
+  }
+  return c;
+}
+function visible() {
+  const q = S.q.trim().toLowerCase();
+  let list = S.tickets.filter(t => S.tab === "all" || bucket(t) === S.tab);
+  if (q) list = list.filter(t => (t.id + " " + t.subject + " " + t.body + " " + t.customer).toLowerCase().includes(q));
+  const byPri = (a, b) => rank(b.suggested_priority || b.priority) - rank(a.suggested_priority || a.priority);
+  if (S.tab === "review") list.sort((a, b) => byPri(a, b) || a.confidence - b.confidence || a.id.localeCompare(b.id));
+  else if (S.tab === "auto" || S.tab === "reviewed") list.sort((a, b) => rank(finalPri(b)) - rank(finalPri(a)) || a.id.localeCompare(b.id));
+  return list;
+}
+
+/* ---------- small components ---------- */
+const meter = p => h("span", { class: "meter P-" + p, "aria-hidden": "true" }, [0, 1, 2, 3].map(i => h("i", { class: i <= rank(p) ? "on" : "" })));
+const pill = (text, cls) => h("span", { class: "pill " + (cls || "") }, h("i"), text);
+const priPill = p => p ? pill(p, "P-" + p) : pill("No priority", "plain");
+
+/* ---------- top bar ---------- */
+function topBar() {
+  const hasResults = !!(S.st && S.st.report);
+  const c = counts();
+  const nav = h("div", { class: "nav", role: "tablist" },
+    ["queue", "report"].map(v => h("button", { disabled: !hasResults, "aria-current": S.view === v ? "page" : null, onclick: () => go(v) }, v === "queue" ? "Queue" : "Report")));
+  const stats = hasResults ? h("div", { class: "stats" },
+    stat(c.all, "Tickets"),
+    stat(c.all ? Math.round(100 * (c.auto) / c.all) + "%" : "-", "Auto-handled"),
+    stat(c.review, "To review"),
+    h("div", { class: "stat" + (c.urgentPending ? " hot" : "") }, h("b", { class: "tab-num" }, c.urgentPending), h("span", { class: "eyebrow" }, "Urgent waiting"))) : null;
+  return h("header", { class: "bar panel" },
+    h("div", { class: "brand" }, h("b", {}, "Ticket Triage"), h("span", { class: "eyebrow" }, "LLM first pass · humans on doubt")),
+    nav, stats,
+    h("div", { class: "actions", style: hasResults ? null : "margin-left:auto" },
+      h("button", { class: "btn", onclick: () => go("start") }, "Upload CSV"),
+      hasResults ? exportMenu() : null));
+}
+const stat = (v, label) => h("div", { class: "stat" }, h("b", { class: "tab-num" }, v), h("span", { class: "eyebrow" }, label));
+function exportMenu() {
+  const list = h("div", { class: "menu-list", hidden: true },
+    h("button", { onclick: () => dl("results") }, "results.csv", h("small", {}, "All tickets, human decisions merged in")),
+    h("button", { onclick: () => dl("queue") }, "review_queue.csv", h("small", {}, "Only tickets still waiting for a decision")));
+  const btn = h("button", { class: "btn", "aria-haspopup": "true", onclick: e => { e.stopPropagation(); list.hidden = !list.hidden; } }, "Export");
+  document.addEventListener("click", () => { list.hidden = true; }, { once: true });
+  return h("div", { class: "menu" }, btn, list);
+}
+function dl(kind) { window.location.href = "/api/export?kind=" + kind; }
+
+/* ---------- start view ---------- */
+function startView() {
+  const st = S.st, job = st.job, up = st.upload;
+  const running = job.state === "running";
+  const card = h("section", { class: "start-card panel" },
+    h("div", {}, h("span", { class: "eyebrow" }, "Step 1 of 2"), h("h1", {}, up ? "Ready when you are." : "Drop in a tickets file.")),
+    h("p", {}, "Upload a CSV with the columns ", h("span", { class: "mono" }, "id, subject, body"), " (and optionally received_at, customer). Each ticket gets a category and priority; anything uncertain goes to a human review list."));
+
+  if (S.err) card.append(h("div", { class: "notice error", role: "alert" }, S.err));
+
+  if (!running) {
+    const input = h("input", { type: "file", accept: ".csv,text/csv", hidden: true, onchange: e => { if (e.target.files[0]) upload(e.target.files[0]); } });
+    const drop = h("div", { class: "drop", tabindex: "0", role: "button", "aria-label": "Choose a CSV file to upload",
+      onclick: () => input.click(), onkeydown: e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } },
+      ondragover: e => { e.preventDefault(); drop.classList.add("over"); }, ondragleave: () => drop.classList.remove("over"),
+      ondrop: e => { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer.files[0]) upload(e.dataTransfer.files[0]); } },
+      h("b", {}, S.uploading ? "Reading file..." : (up ? "Choose a different file" : "Drop a .csv here, or click to browse")),
+      h("span", {}, `UTF-8, up to ${st.max_upload_mb} MB and ${st.max_rows} tickets per upload`));
+    card.append(drop, input);
+  }
+
+  if (up && !up.loaded) {
+    const sum = h("div", { class: "summary" },
+      h("span", { class: "eyebrow" }, "Uploaded"),
+      h("div", { class: "big" }, `${up.filename} - ${up.rows} tickets`));
+    if (up.issue_count) sum.append(h("div", { class: "notice warn" }, `${up.issue_count} row(s) skipped: `, up.issues.slice(0, 3).join("; "), up.issue_count > 3 ? " ..." : ""));
+    if (up.sample.length) sum.append(h("ul", { class: "sample" }, up.sample.map(s => h("li", {}, `${s.id}  ${s.subject}`))));
+    card.append(sum);
+
+    if (!running) {
+      const useModel = S.pendingUse != null ? S.pendingUse : st.has_key;
+      const mk = (val, title, small, off) => h("label", { class: "opt" + (off ? " off" : "") },
+        h("input", { type: "radio", name: "mode", value: val, checked: useModel === val, disabled: off, onchange: () => { S.pendingUse = val; } }),
+        h("span", {}, h("b", {}, title), h("small", {}, small)));
+      card.append(h("div", { class: "eyebrow" }, "Step 2 of 2"),
+        h("div", { class: "opts", role: "radiogroup", "aria-label": "How to classify" },
+          mk(true, "Use the model (" + st.model + ")", st.has_key ? "Best quality. Sends ticket text to your model provider and uses API credits." : "No OPENROUTER_API_KEY found in .env, so this is unavailable.", !st.has_key),
+          mk(false, "Keyword rules only", "Free and fully local, but every ticket goes to human review.", false)));
+      card.append(h("div", {}, h("button", { class: "btn flare", onclick: () => run(S.pendingUse != null ? S.pendingUse : st.has_key) }, "Run triage")));
+    }
+  }
+
+  if (running || job.state === "error") {
+    const pct = job.total ? Math.round(100 * job.done / job.total) : 0;
+    if (running) card.append(h("div", { class: "summary", "aria-live": "polite" },
+      h("span", { class: "eyebrow" }, job.message || "Working"),
+      h("div", { class: "progress", role: "progressbar", "aria-valuenow": pct, "aria-valuemin": 0, "aria-valuemax": 100 }, h("i", { style: `width:${pct}%` })),
+      h("div", { class: "mono tab-num", style: "font-size:13px;color:var(--bone-dim)" }, `${job.done} / ${job.total} tickets`)));
+    else card.append(h("div", { class: "notice error", role: "alert" }, job.message));
+  }
+  if (st.report && !running) card.append(h("div", {}, h("button", { class: "btn ghost", onclick: () => go("queue") }, "Back to results")));
+  return h("div", { class: "view start" }, card);
+}
+
+async function upload(file) {
+  S.err = ""; S.uploading = true; render();
+  try {
+    await api("/api/upload", { method: "POST", headers: { "Content-Type": "text/csv", "X-Filename": file.name }, body: file });
+    S.tickets = []; S.sel = null;
+    await refreshState();
+  } catch (e) { S.err = e.message; }
+  S.uploading = false; render();
+}
+async function run(useLlm) {
+  S.err = "";
+  try { await post("/api/run", { use_llm: useLlm }); await refreshState(); startPolling(); }
+  catch (e) { S.err = e.message; }
+  render();
+}
+function startPolling() {
+  if (S.poll) return;
+  S.poll = setInterval(async () => {
+    await refreshState();
+    const j = S.st.job;
+    if (j.state !== "running") {
+      clearInterval(S.poll); S.poll = null;
+      if (j.state === "done") { await loadTickets(); S.tab = "review"; S.sel = null; S.view = "queue"; if (j.message) toast(j.message); }
+    }
+    render();
+  }, 600);
+}
+
+/* ---------- queue view ---------- */
+function queueView() {
+  const c = counts(), list = visible();
+  if (!list.find(t => t.id === S.sel)) S.sel = list[0] ? list[0].id : null;
+  const tab = (key, label) => h("button", { "aria-pressed": S.tab === key ? "true" : "false", onclick: () => { S.tab = key; S.sel = null; S.expanded = false; render(); } },
+    label, h("span", { class: "n tab-num" }, c[key]));
+  const search = h("input", { class: "search", type: "search", placeholder: "Search id, subject, text...", value: S.q, "aria-label": "Search tickets",
+    oninput: e => { S.q = e.target.value; const pos = e.target.selectionStart; render(); const el = document.querySelector(".search"); el.focus(); el.setSelectionRange(pos, pos); } });
+  const items = list.length
+    ? h("ul", { class: "list scroll", id: "list" }, list.map(card))
+    : h("div", { class: "list empty-list" }, S.tab === "review" && !S.q ? "Nothing waiting for review. Nice." : "No tickets match.");
+  const rail = h("aside", { class: "rail panel" },
+    h("div", { class: "rail-head" }, h("div", { class: "tabs", role: "group", "aria-label": "Filter tickets" }, tab("review", "To review"), tab("reviewed", "Reviewed"), tab("auto", "Auto"), tab("all", "All")), search),
+    items,
+    h("div", { class: "hint" }, h("kbd", {}, "J"), " ", h("kbd", {}, "K"), " move   ", h("kbd", {}, "A"), " approve   ", h("kbd", {}, "U"), " undo"));
+  const t = S.tickets.find(x => x.id === S.sel);
+  return h("div", { class: "view queue" }, rail, t ? dossier(t) : h("section", { class: "dossier panel" }, h("div", { class: "placeholder" }, "Select a ticket to see the model's reasoning.")));
+}
+function card(t) {
+  const p = finalPri(t), b = bucket(t);
+  const why = b === "review" ? (t.reasons[0] ? t.reasons[0].label : "Needs a decision")
+    : b === "reviewed" ? `You set ${t.human.category} / ${t.human.priority}` : `${t.category}, confidence ${t.confidence.toFixed(2)}`;
+  return h("li", {}, h("button", { class: "card" + (b === "review" ? "" : " done"), "aria-current": t.id === S.sel ? "true" : "false", "data-id": t.id,
+    onclick: () => { S.sel = t.id; S.expanded = false; render(); } },
+    p ? meter(p) : h("span", { class: "meter" }, [0, 1, 2, 3].map(() => h("i"))),
+    h("span", { class: "mid" },
+      h("span", { class: "top" }, h("span", {}, t.id), h("span", {}, "·"), h("span", {}, finalCat(t) || "No category")),
+      h("span", { class: "subj" }, t.subject || "(no subject)"),
+      h("span", { class: "why" }, why)),
+    h("span", {}, priPill(p))));
+}
+
+function dossier(t) {
+  const sig = t.signals || {};
+  const chips = h("div", { class: "chips" },
+    sig.urgency && pill("Urgent wording: " + sig.urgency, "P-" + sig.urgency),
+    sig.injection && pill("Tries to instruct the AI", "P-Urgent"),
+    sig.non_latin && pill("Non-Latin script", "plain"),
+    sig.truncated && pill("Long text, trimmed for model", "plain"),
+    t.human && pill("Decided by you", "you"));
+  const longBody = t.body.length > 1400;
+  const shown = S.expanded || !longBody ? t.body : t.body.slice(0, 1400) + "\n...";
+  const body = h("div", { class: "body-box" }, h("pre", {}, shown || "(empty)"),
+    longBody && h("button", { class: "btn ghost sm more", onclick: () => { S.expanded = !S.expanded; render(); } }, S.expanded ? "Show less" : `Show all (${t.body.length.toLocaleString()} characters)`));
+
+  const usingModel = !!t.llm;
+  const conf = Math.round((t.confidence || 0) * 100);
+  const sugg = h("div", { class: "sugg" },
+    cell(usingModel ? "Model's category" : "Keyword guess", t.suggested_category || "-"),
+    cell(usingModel ? "Model's priority" : "Keyword guess", t.suggested_priority ? priPill(t.suggested_priority) : "-"),
+    h("div", { class: "cell" }, h("span", { class: "eyebrow" }, "Confidence"), h("b", { class: "tab-num" }, usingModel ? (t.confidence).toFixed(2) : "n/a"),
+      usingModel && h("div", { class: "conf", role: "img", "aria-label": `Confidence ${conf} percent` }, h("i", { style: `width:${conf}%` }))));
+
+  const flagged = t.reasons.length
+    ? h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("span", { class: "eyebrow" }, "Why a person should look"),
+        h("ul", { class: "flags" }, t.reasons.map(r => h("li", {}, r.label))))
+    : h("div", { class: "reason" }, "All safety checks passed, so this was handled automatically.");
+
+  const notes = [];
+  if (t.model_reason) notes.push(h("div", { class: "reason" }, h("span", { class: "eyebrow", style: "display:block;margin-bottom:6px" }, usingModel ? "Model's reasoning" : "Note"), t.model_reason));
+  if (!usingModel && t.error) notes.push(h("div", { class: "notice" }, "The model did not run for this ticket: " + t.error));
+  if (usingModel && t.rules) notes.push(h("div", { class: "rules-note" }, `Keyword rules saw ${t.rules.category} / ${t.rules.priority}. They are only a cross-check.`));
+
+  return h("section", { class: "dossier panel" },
+    h("div", { class: "d-scroll scroll" },
+      h("div", { class: "d-head" }, h("span", { class: "eyebrow" }, t.id), h("h2", {}, t.subject || "(no subject)"),
+        h("div", { class: "d-meta" }, t.customer && h("span", {}, t.customer), t.received_at && h("span", { class: "mono", style: "font-size:12px" }, t.received_at)), chips),
+      body, sugg, flagged, notes),
+    decideBar(t));
+}
+const cell = (label, value) => h("div", { class: "cell" }, h("span", { class: "eyebrow" }, label), typeof value === "string" ? h("b", {}, value) : value);
+
+function decideBar(t) {
+  const cur = t.human || { category: t.suggested_category || "Other", priority: t.suggested_priority || "Medium" };
+  const cat = h("select", { "aria-label": "Category" }, CATS.map(c => h("option", { value: c, selected: c === cur.category }, c)));
+  const pri = h("select", { "aria-label": "Priority" }, PRI.slice().reverse().map(p => h("option", { value: p, selected: p === cur.priority }, p)));
+  const bar = h("div", { class: "decide" });
+  if (t.human) {
+    bar.append(h("div", { class: "decided" }, h("span", {}, "Your decision:"), pill(t.human.category, "plain"), priPill(t.human.priority)),
+      h("span", { class: "sp" }), h("button", { class: "btn", onclick: () => decide(t, "clear") }, "Undo"));
+    return bar;
+  }
+  if (t.needs_review && t.suggested_category) bar.append(h("button", { class: "btn flare", onclick: () => decide(t, "approve") }, "Approve suggestion"));
+  bar.append(h("span", { class: "sp" }), h("div", { class: "sel" }, h("span", { class: "eyebrow" }, "Or set"), cat, pri,
+    h("button", { class: "btn", onclick: () => decide(t, "override", cat.value, pri.value) }, t.needs_review ? "Save override" : "Correct this")));
+  return bar;
+}
+async function decide(t, action, category, priority) {
+  const list = visible(), idx = list.findIndex(x => x.id === t.id);
+  try {
+    const r = await post("/api/review", { id: t.id, action, category, priority });
+    t.human = r.human;
+    if (action !== "clear") {
+      const rest = visible();
+      const next = rest[Math.min(idx, rest.length - 1)];
+      S.sel = next && S.tab !== "all" ? next.id : t.id;
+      toast(action === "approve" ? "Approved" : "Saved");
+    }
+    S.expanded = false;
+  } catch (e) { toast(e.message, true); }
+  render();
+}
+
+/* ---------- report view ---------- */
+function reportView() {
+  const r = S.st.report, T = r.totals, rel = r.reliability, perf = r.performance, cfg = r.config, c = counts();
+  const bars = (title, sub, entries, total, colorOf) => {
+    const max = Math.max(1, ...entries.map(e => e[1]));
+    return h("section", { class: "card-sec panel" }, h("h3", {}, title), sub && h("div", { class: "sub" }, sub),
+      entries.length ? h("div", { class: "bars" }, entries.map(([label, n]) => {
+        const pct = total ? Math.round(100 * n / total) : 0;
+        return h("div", { class: "brow", title: `${label}: ${n} (${pct}%)`, style: colorOf ? `--c:var(--${colorOf(label)})` : null },
+          h("span", { class: "lab" }, label), h("span", { class: "track", "aria-hidden": "true" }, h("i", { style: `width:${100 * n / max}%` })),
+          h("span", { class: "val tab-num" }, n, " ", h("em", {}, pct + "%")));
+      })) : h("div", { class: "reason" }, "None."));
+  };
+  const priColor = p => ({ Urgent: "flare", High: "ember", Medium: "sodium", Low: "sage" }[p]);
+  const reasons = Object.values(r.review_reasons).map(v => [v.label, v.count]);
+  const tile = (v, label, sub) => h("div", { class: "tile panel" }, h("span", { class: "eyebrow" }, label), h("b", { class: "tab-num" }, v), h("small", {}, sub));
+  const kv = pairs => h("dl", { class: "kv" }, pairs.map(([k, v]) => [h("dt", {}, k), h("dd", {}, String(v))]));
+  const decided = c.reviewed;
+  return h("div", { class: "view report scroll" }, h("div", { class: "rep" },
+    tile(T.tickets, "Tickets", "in this run"),
+    tile(T.auto_handled, "Auto-handled", T.auto_pct + "% passed every safety check"),
+    tile(T.sent_to_review, "Sent to review", T.review_pct + "% needed a person"),
+    tile(`${decided}`, "You decided", `of ${T.sent_to_review} flagged (and any corrections)`),
+    bars("Why tickets went to review", "A ticket can have several reasons.", reasons, T.sent_to_review),
+    bars("Review queue by suggested priority", "Most urgent suggestions are listed first in the queue.", PRI.slice().reverse().map(p => [p, r.review_by_suggested_priority[p] || 0]), T.sent_to_review, priColor),
+    bars("Auto-handled by category", null, Object.entries(r.auto_by_category), T.auto_handled),
+    bars("Auto-handled by priority", null, PRI.slice().reverse().map(p => [p, r.auto_by_priority[p] || 0]), T.auto_handled, priColor),
+    h("section", { class: "card-sec panel" }, h("h3", {}, "Reliability"), kv([
+      ["Answered by the model", rel.llm_answered], ["...from cache", rel.llm_cache_hits], ["Model failed or skipped", rel.llm_failed_or_skipped],
+      ["Keyword fallback only", rel.fallback_only], ["Circuit breaker opened", rel.circuit_breaker_opened ? "yes" : "no"],
+      ["Prompt injections flagged", rel.injection_flagged], ["Long tickets trimmed", rel.truncated_long_tickets], ["Non-Latin tickets", rel.non_latin_tickets]])),
+    h("section", { class: "card-sec panel" }, h("h3", {}, "Performance"), kv([
+      ["Wall time", perf.wall_seconds + " s"], ["Throughput", perf.tickets_per_second + " tickets/s"],
+      ["Model latency p50 / p95", `${perf.llm_latency_ms_p50} / ${perf.llm_latency_ms_p95} ms`],
+      ["Tokens (prompt / completion)", `${perf.prompt_tokens.toLocaleString()} / ${perf.completion_tokens.toLocaleString()}`]]),
+      rel.llm_cache_hits ? h("div", { class: "rules-note" }, "Some answers came from the cache, so these cover only this invocation.") : null),
+    h("div", { class: "cfg" }, `model ${cfg.model} · prompt ${cfg.prompt_version} · confidence threshold ${cfg.confidence_threshold} · model used: ${cfg.llm_enabled ? "yes" : "no"}`)));
+}
+
+/* ---------- shell ---------- */
+function go(v) { S.view = v; S.err = ""; if (v === "queue" && !S.tickets.length) loadTickets().then(render); render(); }
+async function refreshState() { S.st = await api("/api/state"); }
+async function loadTickets() { S.tickets = await api("/api/tickets"); }
+function render() {
+  if (!S.st) { $app.replaceChildren(h("div", { class: "placeholder" }, "Loading...")); return; }
+  const hasResults = !!S.st.report;
+  if (S.st.job.state === "running" || !hasResults) S.view = "start";
+  const view = S.view === "report" && hasResults ? reportView() : S.view === "queue" && hasResults ? queueView() : startView();
+  const active = document.activeElement && document.activeElement.className === "search";
+  $app.replaceChildren(topBar(), h("main", {}, view));
+  if (active) { const el = document.querySelector(".search"); if (el) el.focus(); }
+  const cur = document.querySelector('.card[aria-current="true"]');
+  if (cur) cur.scrollIntoView({ block: "nearest" });
+}
+
+document.addEventListener("keydown", e => {
+  if (S.view !== "queue" || e.metaKey || e.ctrlKey || e.altKey) return;
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (["input", "select", "textarea"].includes(tag)) return;
+  const list = visible(), i = list.findIndex(t => t.id === S.sel), key = e.key.toLowerCase();
+  if (key === "j" || key === "arrowdown") { if (list[i + 1]) { S.sel = list[i + 1].id; S.expanded = false; render(); } e.preventDefault(); }
+  else if (key === "k" || key === "arrowup") { if (list[i - 1]) { S.sel = list[i - 1].id; S.expanded = false; render(); } e.preventDefault(); }
+  else if (key === "a" && list[i] && list[i].needs_review && !list[i].human && list[i].suggested_category) decide(list[i], "approve");
+  else if (key === "u" && list[i] && list[i].human) decide(list[i], "clear");
+});
+
+(async function init() {
+  try {
+    await refreshState();
+    if (S.st.report) {
+      await loadTickets();
+      const want = location.hash.replace("#", "");
+      S.view = want === "report" || want === "upload" ? (want === "upload" ? "start" : "report") : "queue";
+    }
+    if (S.st.job.state === "running") startPolling();
+  } catch (e) { S.err = e.message; }
+  render();
+})();
+</script>
+</body>
+</html>
