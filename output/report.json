@@ -1,0 +1,81 @@
+{
+  "generated_at": "2026-11-27T07:17:10+00:00",
+  "config": {
+    "model": "x-ai/grok-4.3",
+    "prompt_version": "v4",
+    "confidence_threshold": 0.75,
+    "llm_enabled": true,
+    "workers": 1
+  },
+  "totals": {
+    "tickets": 300,
+    "auto_handled": 285,
+    "sent_to_review": 15,
+    "auto_pct": 95.0,
+    "review_pct": 5.0
+  },
+  "review_reasons": {
+    "low_confidence": {
+      "label": "Model confidence below threshold",
+      "count": 9
+    },
+    "too_little_content": {
+      "label": "Too little real content to classify",
+      "count": 3
+    },
+    "urgent_signal_underrated": {
+      "label": "Urgent/high-risk wording but model rated priority lower",
+      "count": 3
+    },
+    "possible_prompt_injection": {
+      "label": "Ticket text tries to instruct the AI",
+      "count": 2
+    },
+    "empty_ticket": {
+      "label": "Ticket has no content",
+      "count": 1
+    }
+  },
+  "auto_by_category": {
+    "Billing": 67,
+    "Technical": 61,
+    "Account": 66,
+    "Shipping": 44,
+    "Other": 47
+  },
+  "auto_by_priority": {
+    "Low": 95,
+    "Medium": 107,
+    "High": 50,
+    "Urgent": 33
+  },
+  "review_by_suggested_priority": {
+    "Low": 6,
+    "Medium": 5,
+    "High": 3,
+    "Urgent": 0
+  },
+  "reliability": {
+    "llm_answered": 299,
+    "llm_cache_hits": 297,
+    "llm_failed_or_skipped": 0,
+    "fallback_only": 0,
+    "circuit_breaker_opened": false,
+    "injection_flagged": 2,
+    "truncated_long_tickets": 5,
+    "non_latin_tickets": 3,
+    "errors_sample": []
+  },
+  "performance": {
+    "wall_seconds": 6.8,
+    "tickets_per_second": 44.44,
+    "llm_latency_ms_p50": 3317,
+    "llm_latency_ms_p95": 3542,
+    "prompt_tokens": 2023,
+    "completion_tokens": 717
+  },
+  "confidence": {
+    "mean_llm_confidence": 0.897
+  },
+  "load_issues": []
+}

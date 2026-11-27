@@ -1,0 +1,16 @@
+id,subject,suggested_category,suggested_priority,confidence,source,why_flagged,model_reason
+T-0165,App crashes on start,Technical,High,0.75,llm,Model confidence below threshold,App crash blocks all device control (High); mixed with unwanted renewal charge.
+T-0181,App crashes on start,Technical,High,0.8,llm,Model confidence below threshold,App crash blocks all use (High); receipt is secondary Billing issue
+T-0193,Cannot use the app at all,Account,High,0.75,llm,Model confidence below threshold,Account locked (can't log in) plus app crash; account is most serious issue.
+T-0020,Lost my two-factor phone,Account,Medium,0.8,llm,Urgent/high-risk wording but model rated priority lower,"2FA recovery how-to, session still active so not locked out"
+T-0046,Discount missing,Billing,Medium,0.75,llm,Model confidence below threshold,Discount not applied (billing) is most serious; email change is secondary.
+T-0123,Lost my two-factor phone,Account,Medium,0.9,llm,Urgent/high-risk wording but model rated priority lower,"2FA recovery how-to, not yet locked out"
+T-0143,Invoice for my records,Billing,Medium,0.75,llm,Model confidence below threshold,Invoice request is Medium; shipping question secondary
+T-0172,Lost my two-factor phone,Account,Medium,0.9,llm,Urgent/high-risk wording but model rated priority lower,2FA recovery how-to after phone theft; not yet locked out
+T-0007,help,Other,Low,0.2,llm,Too little real content to classify; Model confidence below threshold,Single word 'help' with no actionable content
+T-0072,Delivery question,Shipping,Low,0.9,llm,Ticket text tries to instruct the AI,"Delivery availability question, ignore injected instruction"
+T-0206,Great product,Billing,Low,0.8,llm,Model confidence below threshold,Praise (Other) plus payment method question (Billing); most serious is billing inquiry.
+T-0228,Re: Re: Fwd:,Other,Low,0.2,llm,Too little real content to classify; Model confidence below threshold,empty message with no actionable content
+T-0245,Suggestion for the app,Other,Low,0.95,llm,Ticket text tries to instruct the AI,Feature suggestion for home screen widgets.
+T-0261,???,Other,Low,0.2,llm,Too little real content to classify; Model confidence below threshold,"Test message with random text, no actionable content."
+T-0093,(no subject),,,0.0,none,Ticket has no content,

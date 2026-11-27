@@ -1,0 +1,12 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+**/cache.json
+
+# Assessment data and anything that embeds ticket text: not for a public repo
+data/tickets.csv
+runs/
+output/decisions.json
+output/audit.jsonl
